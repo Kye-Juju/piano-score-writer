@@ -87,7 +87,7 @@ function engrave(host, W, pageH) {
     const ln = st => s.ms.flatMap(m => m.st[st].items.flatMap(x => x.n ? x.n.p.map(M.line) : []));
     const t = ln(0), b = ln(1);
     s.up = 34 + Math.max(0, (Math.max(0, ...t) - 36) * 5);
-    s.mid = 66 + Math.max(0, (24 - Math.min(99, ...t)) * 5) + Math.max(0, (Math.max(0, ...b) - 29) * 5);
+    s.mid = 66 + (Math.max(0, ...b) > 26 && S.dyn.some(d => s.ms.some(m => m.i === Math.floor(d.t / B))) ? 14 : 0) + Math.max(0, (24 - Math.min(99, ...t)) * 5) + Math.max(0, (Math.max(0, ...b) - 29) * 5);
     const h = s.up + 40 + s.mid + 40 + 40 + Math.max(0, (14 - Math.min(99, ...b)) * 5);
     if (pageH && y + h > pageH - 30 && tops[page].length) { page++; tops.push([]); y = 40; }
     s.page = page; s.y0 = y; s.t = y + s.up; s.b = s.t + 40 + s.mid; y += h; s.y1 = y; tops[page].push(s);
@@ -141,7 +141,7 @@ function engrave(host, W, pageH) {
       G.bars.push(g);
       const top = Math.min(s.t, s.t - (Math.max(0, ...m.st[0].items.flatMap(q => q.n ? q.n.p.map(M.line) : [])) - 38) * 5) - 14;
       for (const c of S.chords) if (c.t >= A && c.t < A + B) mk('text', {x: xAt(g, c.t) - 6, y: Math.max(s.y0 + 12, top - 2), 'font-size': 15, 'font-weight': 700, 'font-family': serif, fill: '#111'}, svg, ui.roman ? M.numeral(c.text, S.key) : M.pretty(c.text));
-      for (const d of S.dyn) if (d.t >= A && d.t < A + B) mk('text', {x: xAt(g, d.t) - 6, y: s.b - 18, 'font-size': 17, 'font-weight': 700, 'font-style': 'italic', 'font-family': serif, fill: '#111'}, svg, d.v);
+      for (const d of S.dyn) if (d.t >= A && d.t < A + B) mk('text', {x: xAt(g, d.t) - 6, y: s.b - Math.max(18, (Math.max(0, ...m.st[1].items.flatMap(q => q.n ? q.n.p.map(M.line) : [])) - 26) * 5 + 16), 'font-size': 17, 'font-weight': 700, 'font-style': 'italic', 'font-family': serif, fill: '#111'}, svg, d.v);
       const nr = mk('text', {x: x + (k ? 2 : -2), y: s.b + 58, 'font-size': 12, 'font-family': serif, fill: '#666'}, svg, m.i + 1); nr.dataset.bar = m.i;
       x += w;
     });
@@ -285,7 +285,7 @@ $('rew').onclick = () => { const p = player; go(0); $('sheet').scrollTop = 0; if
 const TABS = {notes: 'Notes', chords: 'Chords', trans: 'Transpose', score: 'Score', file: 'File'};
 $('tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button role="tab" id="t-${k}" data-k="${k}">${v}</button>`).join('');
 $('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { ui.tab = k; tab(); store(); if (k === 'trans') secFromSel(); } };
-const tab = () => { for (const k in TABS) { $('p-' + k).hidden = k !== ui.tab; $('t-' + k).setAttribute('aria-selected', k === ui.tab); } if (ui.tab === 'notes') keys(); };
+const tab = () => { for (const k in TABS) { $('p-' + k).hidden = k !== ui.tab; $('t-' + k).setAttribute('aria-selected', k === ui.tab); } if (ui.tab === 'notes') keys(); if (ui.tab === 'chords') preview(); };
 const NOTE = {96: '<ellipse cx="9" cy="22" rx="6" ry="4" fill="none" stroke="currentColor" stroke-width="2.5"/>', 48: '<ellipse cx="7" cy="23" rx="4.500" ry="3.200" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M11 3h1.700v20H11z"/>', 24: '<ellipse cx="7" cy="23" rx="5.500" ry="4"/><path d="M11 3h1.700v20H11z"/>'};
 NOTE[12] = NOTE[24] + '<path d="M12.500 3c0 4 5 5 4 11-1-4-4-4-4-4z"/>'; NOTE[6] = NOTE[12] + '<path d="M12.500 9c0 4 5 5 4 11-1-4-4-4-4-4z"/>';
 const DN = {96: 'Whole', 48: 'Half', 24: 'Quarter', 12: 'Eighth', 6: 'Sixteenth'};
