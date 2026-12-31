@@ -1,11 +1,11 @@
 {
 const M = Music, $ = i => document.getElementById(i), VF = window.Vex && Vex.Flow;
 const KN = {'-7':'Cb','-6':'Gb','-5':'Db','-4':'Ab','-3':'Eb','-2':'Bb','-1':'F',0:'C',1:'G',2:'D',3:'A',4:'E',5:'B',6:'F#',7:'C#'};
-const TIMES = ['4/4','3/4','2/4','2/2','6/8','9/8','12/8'];
+const TIMES = ['4/4','3/4','2/4','2/2','6/8','9/8','12/8','3/2','6/4','4/2'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const web = !window.claude && !/claude/.test(location.hostname);   // true on the public site, false inside Claude
 const clone = o => JSON.parse(JSON.stringify(o));
-const blank = () => ({v: 2, id: uid(), title: 'Untitled', by: '', key: {f: 0, minor: false}, time: [4, 4], tempo: 100, len: 8, staves: [[], []], chords: [], dyn: []});
+const blank = () => ({v: 2, id: uid(), title: 'Untitled', by: '', key: {f: 0, minor: false}, time: [4, 4], tempo: 100, len: 8, staves: [[], []], chords: [], dyn: [], words: []});
 
 function sample() {
   const S = {...blank(), title: 'Ode to Joy', by: 'Ludwig van Beethoven', tempo: 108};
@@ -27,13 +27,14 @@ let undo = [], redo = [], clip = null, geo = null, octv = 4;
 const valid = o => o && Array.isArray(o.staves) && o.staves.length === 2 && Array.isArray(o.chords) && TIMES.includes((o.time || []).join('/')) && o.key && Math.abs(o.key.f) <= 7 && Number.isInteger(o.key.f) && o.tempo > 0 && o.tempo <= 300 && o.len > 0 && o.len <= 2000 && o.staves.flat().length < 2e4 && o.chords.length < 5e3 &&
   o.staves.every(s => s.every((n, i) => !i || n.t >= s[i - 1].t + s[i - 1].d)) &&
   (!M.hasTrip(o) || M.beatOf(o.time) !== 36) && o.dyn.every(x => Number.isInteger(x.t) && x.t >= 0 && x.t < 3e5 && x.v in M.DYN) && o.dyn.length < 2e3 &&
+  o.words.length <= 12 && o.words.every(v => Array.isArray(v) && v.length < 3e3 && v.every(x => Number.isInteger(x[0]) && x[0] >= 0 && x[0] < 3e5 && typeof x[1] === 'string' && x[1].length < 60)) &&
   o.staves.flat().every(n => Number.isInteger(n.t) && n.t >= 0 && n.t < 3e5 && Number.isInteger(n.d) && n.d > 0 && n.d < 3e4 && Array.isArray(n.p) && n.p.length && n.p.every(([m, f]) => m > 20 && m < 109 && Number.isInteger(f) && Math.abs(M.alter(f)) < 3 && M.mod(f * 7 - m, 12) === 0)) &&
   o.chords.every(c => Number.isInteger(c.t) && c.t >= 0 && c.t < 3e5 && typeof c.text === 'string');
 // Brings a stored score up to date (version 1 had a third of the ticks) and checks it. Null when unusable.
 const fix = o => {
   try {
     o = {...blank(), v: 0, ...clone(o)}; o.title = String(o.title || 'Untitled'); o.by = String(o.by || ''); o.id = String(o.id).replace(/[^\w-]/g, '') || uid();
-    if (!Array.isArray(o.dyn)) o.dyn = [];
+    if (!Array.isArray(o.dyn)) o.dyn = []; if (!Array.isArray(o.words)) o.words = [];
     if (o.v !== 2) { o.v = 2; for (const n of o.staves.flat()) { n.t *= 3; n.d *= 3; } for (const c of o.chords) c.t *= 3; }
     return valid(o) ? o : null;
   } catch { return null; }
@@ -69,25 +70,30 @@ function engrave(host, W, pageH) {
       });
       const tups = [...new Set(items.map(x => x.tup).filter(Boolean))].map(t => new VF.Tuplet(items.filter(x => x.tup === t).map(x => x.v), {num_notes: t.num, notes_occupied: t.of, ratioed: false}));
       const voice = new VF.Voice({num_beats: S.time[0], beat_value: S.time[1]}).setMode(VF.Voice.Mode.SOFT).addTickables(items.map(x => x.v));
-      const groups = M.beatOf(S.time) === 12 ? [new VF.Fraction(3, 8)] : [new VF.Fraction(1, 4)];
+      const groups = M.beatOf(S.time) === 36 ? [new VF.Fraction(3, 8)] : [new VF.Fraction(1, 4)];
       const beams = VF.Beam.generateBeams(items.filter(x => !x.whole).map(x => x.v), {groups});
       for (const t of tups) { const ns = t.getNotes(); t.setBracketed(ns.some(n => !n.hasBeam())); const up = ns.filter(n => !n.isRest()); t.setTupletLocation(up.length && up.every(n => n.getStemDirection() < 0) ? -1 : 1); }
-      m.st.push({items, voice, beams, tups});
+      // highest and lowest staff positions used, stems included
+      const ends = items.filter(x => x.n).map(x => { const L = x.n.p.map(M.line), stem = x.d < 96 ? x.v.getStemDirection() : 0; return [Math.max(...L) + (stem > 0 ? 7 : 0), Math.min(...L) - (stem < 0 ? 7 : 0)]; });
+      m.st.push({items, voice, beams, tups, hi: Math.max(0, ...ends.map(e => e[0])), lo: Math.min(99, ...ends.map(e => e[1]))});
     }
     m.f = new VF.Formatter(); for (const s of m.st) m.f.joinVoices([s.voice]);
     m.vs = m.st.map(s => s.voice);
     m.min = Math.max(70, m.f.preCalculateMinTotalWidth(m.vs) * 1.15 + 22, ...[S.chords.filter(c => Math.floor(c.t / B) === i).length * 58]);
     ms.push(m);
   }
+  const verse = S.words[0] || [], wide = w => w.length * 6.2 + 7;
+  for (const m of ms) { const ws = verse.filter(w => Math.floor(w[0] / B) === m.i); if (ws.length) m.min = Math.max(m.min, ws.reduce((a, w) => a + wide(w[1]), 0) * 1.12 + 30); }
   const X = 26, R = W - 10, lead = first => 44 + kw + (first ? 26 : 0), sys = [];
   for (const m of ms) { let s = sys[sys.length - 1]; if (!s || s.w + m.min > R - X) sys.push(s = {ms: [], w: lead(!sys.length)}); s.ms.push(m); s.w += m.min; }
   // vertical room from the notes themselves
   let y = 104, page = 0; const tops = [[]];
   for (const s of sys) {
-    const ln = st => s.ms.flatMap(m => m.st[st].items.flatMap(x => x.n ? x.n.p.map(M.line) : []));
-    const t = ln(0), b = ln(1);
-    s.up = 34 + Math.max(0, (Math.max(0, ...t) - 36) * 5);
-    s.mid = 66 + (Math.max(0, ...b) > 26 && S.dyn.some(d => s.ms.some(m => m.i === Math.floor(d.t / B))) ? 14 : 0) + Math.max(0, (24 - Math.min(99, ...t)) * 5) + Math.max(0, (Math.max(0, ...b) - 29) * 5);
+    const t = s.ms.flatMap(m => [m.st[0].hi, m.st[0].lo].filter(x => x && x < 99)), b = s.ms.flatMap(m => [m.st[1].hi, m.st[1].lo].filter(x => x && x < 99));
+    s.up = Math.max(34, (Math.max(0, ...t) - 38) * 5 + 28);
+    s.dy = S.dyn.some(d => s.ms.some(m => m.i === Math.floor(d.t / B))) ? 16 : 0; s.mid = Math.max(62, 12 + s.dy + Math.max(0, (30 - Math.min(99, ...t)) * 5) + Math.max(0, (Math.max(0, ...b) - 26) * 5));
+    s.sung = verse.some(w => s.ms.some(m => m.i === Math.floor(w[0] / B)));
+    if (s.sung) { s.ly = 40 + Math.max(19, (30 - Math.min(99, ...t)) * 5 + 18); s.mid = Math.max(s.mid, s.ly - 40 + 14 + Math.max(8, (Math.max(0, ...b) - 26) * 5) + s.dy); }
     const h = s.up + 40 + s.mid + 40 + 40 + Math.max(0, (14 - Math.min(99, ...b)) * 5);
     if (pageH && y + h > pageH - 30 && tops[page].length) { page++; tops.push([]); y = 40; }
     s.page = page; s.y0 = y; s.t = y + s.up; s.b = s.t + 40 + s.mid; y += h; s.y1 = y; tops[page].push(s);
@@ -101,8 +107,8 @@ function engrave(host, W, pageH) {
   for (const p of svgs) { p.back = document.createElementNS(NS, 'g'); p.svg.prepend(p.back); }
   const serif = 'Georgia, "Times New Roman", serif', head = svgs[0].svg;
   mk('text', {x: W / 2, y: 40, 'text-anchor': 'middle', 'font-size': 25, 'font-family': serif, fill: '#111'}, head, S.title);
-  mk('text', {x: R, y: 66, 'text-anchor': 'end', 'font-size': 13, 'font-family': serif, fill: '#111'}, head, S.by);
-  mk('text', {x: X, y: 92, 'font-size': 14, 'font-family': serif, 'font-weight': 700, fill: '#111'}, head, `${M.beatOf(S.time) === 12 ? '♩.' : S.time[1] === 2 ? 'Half note' : '♩'} = ${S.tempo}`);
+  mk('text', {x: R, y: 66, 'text-anchor': 'end', 'font-size': Math.min(13, (W - 40) / Math.max(1, S.by.length) / .47), 'font-family': serif, fill: '#111'}, head, S.by);
+  mk('text', {x: X, y: 92, 'font-size': 14, 'font-family': serif, 'font-weight': 700, fill: '#111'}, head, `${M.beatOf(S.time) === 36 ? '♩.' : S.time[1] === 2 ? 'Half note' : '♩'} = ${S.tempo}`);
   const G = {W, sys, bars: [], items: [], svgs}, last = [null, null];
   sys.forEach((s, si) => {
     const {ctx, svg} = svgs[s.page], extra = R - X - s.w, sum = s.ms.reduce((a, m) => a + m.min, 0);
@@ -139,9 +145,10 @@ function engrave(host, W, pageH) {
       const A = m.i * B; pts[A] ??= ns + 12; pts[A + B] = x + w;
       const g = {i: m.i, s, x0: x, x1: x + w, ns, pts: Object.entries(pts).map(([t, x]) => [+t, x]).sort((a, b) => a[0] - b[0])};
       G.bars.push(g);
-      const top = Math.min(s.t, s.t - (Math.max(0, ...m.st[0].items.flatMap(q => q.n ? q.n.p.map(M.line) : [])) - 38) * 5) - 14;
-      for (const c of S.chords) if (c.t >= A && c.t < A + B) mk('text', {x: xAt(g, c.t) - 6, y: Math.max(s.y0 + 12, top - 2), 'font-size': 15, 'font-weight': 700, 'font-family': serif, fill: '#111'}, svg, ui.roman ? M.numeral(c.text, S.key) : M.pretty(c.text));
-      for (const d of S.dyn) if (d.t >= A && d.t < A + B) mk('text', {x: xAt(g, d.t) - 6, y: s.b - Math.max(18, (Math.max(0, ...m.st[1].items.flatMap(q => q.n ? q.n.p.map(M.line) : [])) - 26) * 5 + 16), 'font-size': 17, 'font-weight': 700, 'font-style': 'italic', 'font-family': serif, fill: '#111'}, svg, d.v);
+      const top = s.t - Math.max(0, (m.st[0].hi - 38) * 5) - 8;
+      for (const c of S.chords) if (c.t >= A && c.t < A + B) { const label = ui.roman ? M.numeral(c.text, S.key) : M.pretty(c.text), cx = Math.max(xAt(g, c.t) - 6, s.cEnd || 0); s.cEnd = cx + label.length * 8.6 + 5; mk('text', {x: cx, y: Math.max(s.y0 + 12, top), 'font-size': 15, 'font-weight': 700, 'font-family': serif, fill: '#111'}, svg, label); }
+      for (const d of S.dyn) if (d.t >= A && d.t < A + B) mk('text', {x: xAt(g, d.t) - 6, y: s.b - Math.max(18, (m.st[1].hi - 26) * 5 + 12), 'font-size': 17, 'font-weight': 700, 'font-style': 'italic', 'font-family': serif, fill: '#111'}, svg, d.v);
+      if (s.sung) for (const w of verse) if (w[0] >= A && w[0] < A + B) { const half = wide(w[1]) / 2 - 3, wx = Math.max(xAt(g, w[0]), (s.wEnd || 0) + half); s.wEnd = wx + half + 3; mk('text', {x: wx, y: s.t + s.ly, 'text-anchor': 'middle', 'font-size': 12.5, 'font-family': serif, fill: '#111'}, svg, w[1]); }
       const nr = mk('text', {x: x + (k ? 2 : -2), y: s.b + 58, 'font-size': 12, 'font-family': serif, fill: '#666'}, svg, m.i + 1); nr.dataset.bar = m.i;
       x += w;
     });
@@ -378,9 +385,9 @@ $('key').onchange = e => edit(() => { S.key = {f: parseInt(e.target.value), mino
 $('time').onchange = e => { stop(); edit(() => { S.time = e.target.value.split('/').map(Number); S.len = 1; }); go(0); };
 $('tempo').onchange = e => { const v = Math.max(20, Math.min(300, Math.round(+e.target.value) || 100)); edit(() => { S.tempo = v; }); };
 $('badd').onclick = () => { edit(() => { S.len++; }); reveal(end() - 1); };
-const shiftBars = (t, d) => { for (const s of S.staves) for (const n of s) { if (n.t >= t) n.t += d; } for (const c of [...S.chords, ...S.dyn]) if (c.t >= t) c.t += d; };
+const shiftBars = (t, d) => { for (const s of S.staves) for (const n of s) { if (n.t >= t) n.t += d; } for (const c of [...S.chords, ...S.dyn]) if (c.t >= t) c.t += d; for (const v of S.words) for (const w of v) if (w[0] >= t) w[0] += d; };
 $('bins').onclick = () => { const t = Math.floor(sel.a / bar()) * bar(); edit(() => { for (const s of S.staves) for (const n of s) if (n.t < t && n.t + n.d > t) n.d = t - n.t; shiftBars(t, bar()); S.len++; }); go(t); };
-$('bdel').onclick = () => { if (S.len < 2) return say('A score needs at least one bar.'); const t = Math.floor(sel.a / bar()) * bar(); edit(() => { M.carve(S, 0, t, t + bar()); M.carve(S, 1, t, t + bar()); S.chords = S.chords.filter(c => c.t < t || c.t >= t + bar()); S.dyn = S.dyn.filter(c => c.t < t || c.t >= t + bar()); shiftBars(t + bar(), -bar()); S.len--; }); go(Math.min(t, end() - bar())); };
+$('bdel').onclick = () => { if (S.len < 2) return say('A score needs at least one bar.'); const t = Math.floor(sel.a / bar()) * bar(); edit(() => { M.carve(S, 0, t, t + bar()); M.carve(S, 1, t, t + bar()); S.chords = S.chords.filter(c => c.t < t || c.t >= t + bar()); S.dyn = S.dyn.filter(c => c.t < t || c.t >= t + bar()); S.words = S.words.map(v => v.filter(w => w[0] < t || w[0] >= t + bar())); shiftBars(t + bar(), -bar()); S.len--; }); go(Math.min(t, end() - bar())); };
 $('dyn').onchange = e => { const v = e.target.value, t = sel.a; edit(() => { S.dyn = S.dyn.filter(x => x.t !== t); if (v) { S.dyn.push({t, v}); S.dyn.sort((a, b) => a.t - b.t); } }); };
 $('metro').onchange = e => { ui.metro = e.target.checked; store(); }; $('loop').onchange = e => { const p = player; ui.loop = e.target.checked; store(); if (p) stop(); };
 $('zoom').onchange = e => { ui.zoom = e.target.value; store(); draw(); };
@@ -399,7 +406,7 @@ function sync(fromTap) {
 
 // ---------- computer keyboard ----------
 addEventListener('keydown', e => {
-  if (/INPUT|SELECT/.test(e.target.tagName) || e.altKey || !geo) return;
+  if (document.querySelector('dialog[open]') || /INPUT|SELECT/.test(e.target.tagName) || e.altKey || !geo) return;
   const k = e.key, mod = e.ctrlKey || e.metaKey, L = k.toLowerCase(); let did = true;
   if (mod) {
     if (L === 'z') time(...(e.shiftKey ? [redo, undo] : [undo, redo])); else if (L === 'y') time(redo, undo);
@@ -421,6 +428,42 @@ addEventListener('keydown', e => {
 // ---------- files and saved scores ----------
 const load = o => { stop(); undo = []; redo = []; S = o; S.len = M.bars(S); sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); $('sheet').scrollTop = 0; };
 let sure = 0; $('new').onclick = () => { if (Date.now() - sure > 4000 && S.staves.flat().length) { sure = Date.now(); $('new').textContent = 'Tap again to replace'; setTimeout(() => $('new').textContent = 'New blank score', 4000); return; } sure = 0; $('new').textContent = 'New blank score'; load(blank()); };
+// hymns
+let book = null;
+const plain = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
+function listHymns() {
+  const q = plain($('hq').value).trim(), box = $('hlist'); box.textContent = '';
+  const hit = book.filter(h => /^\d+$/.test(q) ? String(h.n).startsWith(q) : plain(h.title + ' ' + h.first).includes(q));
+  for (const h of hit) {
+    const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), f = document.createElement('small'); n.textContent = h.n; t.textContent = h.title; f.textContent = h.first + '…';
+    t.append(f); b.append(n, t); b.onclick = () => { const s = fix({...M.hymn(h), v: 2, id: uid()}); if (!s) return say('That hymn could not be opened.'); stop(); undo.push(JSON.stringify(S)); redo = []; S = s; S.len = M.bars(S); sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); $('sheet').scrollTop = 0; $('hymns').close(); say(`Opened no. ${h.n}. Undo brings back what you had.`); };
+    box.append(b);
+  }
+  if (!hit.length) box.textContent = 'No match among the hymns included so far.';
+}
+$('bookbtn').onclick = async () => {
+  $('hymns').showModal();
+  if (!book) try { const r = await fetch('hymns.json'); if (!r.ok) throw 0; book = await r.json(); } catch { $('hlist').textContent = 'The hymns did not load. Check your connection and try again.'; return; }
+  listHymns();
+};
+$('hq').oninput = () => book && listHymns();
+const keyName = () => `${M.pretty(M.name(M.tonic(S.key)))} ${S.key.minor ? 'minor' : 'major'}`;
+$('wordsbtn').onclick = () => {
+  const box = $('cs'); box.textContent = ''; const put = (tag, txt, par, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; par.append(e); return e; };
+  put('h2', S.title, box); put('p', `Key of ${keyName()}, ${S.time.join('/')}`, box);
+  if (S.words.length) M.sheet(S).forEach((v, i) => { const d = put('div', null, box, 'verse'); if (S.words.length > 1) put('strong', i + 1, d); for (const l of v) { const p = put('p', null, d, 'cl'); l.forEach(([c, w], j) => { const s = put('span', null, p, w.endsWith('-') ? 'cut' : ''); put('b', ui.roman ? c.split(' ').filter(Boolean).map(x => M.numeral(x, S.key)).join(' ') : M.pretty(c), s); put('i', w.endsWith('-') && l[j + 1] && !l[j + 1][0] && (!c || w.length > 2 + c.length) ? w.slice(0, -1) : w, s); }); } });
+  else if (S.chords.length) { const B = bar(); for (let i = 0; i < S.len; i += 4) put('p', '| ' + Array.from({length: Math.min(4, S.len - i)}, (_, k) => S.chords.filter(c => Math.floor(c.t / B) === i + k).map(c => M.pretty(c.text)).join('  ') || '%').join(' | ') + ' |', box, 'grid'); }
+  else put('p', 'This score has no chords yet. Add some in the Chords tab.', box);
+  $('chsheet').showModal(); $('chsheet').scrollTop = 0;
+};
+$('cscopy').onclick = async () => {
+  const L = [S.title, 'Key of ' + keyName(), '']; const flat = s => s.replace(/♯/g, '#').replace(/♭/g, 'b');
+  if (S.words.length) M.sheet(S).forEach((v, i) => { L.push(`Verse ${i + 1}`); for (const l of v) { let a = '', b = ''; for (const [c, w] of l) { if (c) { while (a.length < b.length || (a && !a.endsWith(' '))) a += ' '; const fill = b && !b.endsWith(' ') ? '-' : ' '; while (b.length < a.length) b += fill; a += c; } b += w.endsWith('-') ? w.slice(0, -1) : w + ' '; } L.push(a, b.trimEnd()); } L.push(''); });
+  else L.push(...[...$('cs').querySelectorAll('.grid')].map(p => flat(p.textContent)));
+  try { await navigator.clipboard.writeText(L.join('\n')); $('cscopy').textContent = 'Copied'; } catch { $('cscopy').textContent = 'Could not copy'; } setTimeout(() => $('cscopy').textContent = 'Copy', 2000);
+};
+$('csprint').onclick = () => print();
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d || e.target.closest('.x')) d.close(); }));
 $('open').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); const s = fix(o); if (!s) throw 0; load(s); say('Opened.'); } catch { say('That file is not a score saved from here.'); } e.target.value = ''; };
 let dl = null; const fname = () => S.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Score';
 async function give(filename, data) {

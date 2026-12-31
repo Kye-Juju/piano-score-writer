@@ -226,6 +226,31 @@ const Music = (() => {
   const carve = (S, st, a, b) => { S.staves[st] = S.staves[st].filter(n => { if (n.t >= a && n.t < b) return false; if (n.t < a && n.t + n.d > a) n.d = a - n.t; return true; }); };
   const put = (S, st, n) => { carve(S, st, n.t, n.t + n.d); S.staves[st].push(n); S.staves[st].sort((x, y) => x.t - y.t); };
 
+  // ---------- hymns and chord sheets ----------
+  // Unpacks one entry of hymns.json into a score.
+  function hymn(h) {
+    const notes = s => s.split(' ').map(x => { const [a, p] = x.split(':'), [t, d] = a.split(',').map(Number); return {t, d, p: p.split(',').map(q => q.split('/').map(Number))}; });
+    const pairs = s => s.split('|').map(x => { const i = x.indexOf(':'); return [+x.slice(0, i), x.slice(i + 1)]; });
+    return {title: h.title, by: h.by, key: {f: h.f, minor: false}, time: h.time, tempo: h.tempo, len: 1, staves: [notes(h.r), notes(h.l)],
+      chords: h.ch.split(' ').map(x => { const [t, text] = x.split(':'); return {t: +t, text}; }), dyn: [], words: h.w.map(pairs)};
+  }
+  // Verses as lines of [chord, syllable] for a chord sheet. A new line starts at a capital after a few syllables.
+  function sheet(S) {
+    const all = S.staves[0].map(n => n.t), used = Math.max(0, ...S.staves.flat().map(n => n.t + n.d));
+    return S.words.map((v, k) => {
+      const lines = [[]]; let n = 0;
+      v.forEach(([t, w], i) => {
+        const prev = i ? v[i - 1] : null, next = v[i + 1], from = i ? t : 0;
+        // a jump over notes with no words of their own means a refrain printed with verse 1
+        const to = next ? next[0] : k ? Math.min(used, t + 96) : used;
+        if (prev && !prev[1].endsWith('-') && n >= 4 && /^[^a-z]*[A-ZÀ-Þ]/.test(w) && (/[,;:.!?]["'”’)]*$/.test(prev[1]) || (n >= 4 && !/^(I|I'm|I'll|I've|God|Lord|Jesus|He|His|Him|Thee|Thy|Thou|Thine|Christ|Saviou?r|King|Spirit|Father|Son|Lamb|Holy|Ghost|Heav)/.test(w)))) { lines.push([]); n = 0; }
+        const cs = S.chords.filter(c => c.t >= from && c.t < to).map(c => c.text); n++;
+        lines[lines.length - 1].push([cs.join(' '), w]);
+      });
+      return lines;
+    });
+  }
+
   // ---------- files ----------
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const XT = {w:'whole',h:'half',q:'quarter',8:'eighth',16:'16th',32:'32nd'};
@@ -250,8 +275,8 @@ const Music = (() => {
           const len = `<type>${XT[ty]}</type>${dot ? '<dot/>' : ''}`, note = x => x ? `<notations>${x}</notations>` : '';
           if (!g.n) o += `<note><rest${whole ? ' measure="yes"' : ''}/><duration>${g.d}</duration>${tail}${whole ? '' : len + tm}<staff>${st + 1}</staff>${note(tn)}</note>`;
           else g.n.p.forEach((p, k) => {
-            const T = [g.from && 'stop', g.to && 'start'].filter(Boolean);
-            o += `<note>${k ? '<chord/>' : ''}<pitch><step>${letter(p[1])}</step>${alter(p[1]) ? `<alter>${alter(p[1])}</alter>` : ''}<octave>${oct(p)}</octave></pitch><duration>${g.d}</duration>${T.map(x => `<tie type="${x}"/>`).join('')}${tail}${len}${tm}<staff>${st + 1}</staff>${note(T.map(x => `<tied type="${x}"/>`).join('') + (k ? '' : tn))}</note>`;
+            const T = [g.from && 'stop', g.to && 'start'].filter(Boolean), sung = st || k || g.from ? '' : (S.words || []).map((v, j) => { const i = v.findIndex(x => x[0] === g.t); if (i < 0) return ''; const w = v[i][1], cut = w.endsWith('-'), was = i && v[i - 1][1].endsWith('-'); return `<lyric number="${j + 1}"><syllabic>${cut ? was ? 'middle' : 'begin' : was ? 'end' : 'single'}</syllabic><text>${esc(cut ? w.slice(0, -1) : w)}</text></lyric>`; }).join('');
+            o += `<note>${k ? '<chord/>' : ''}<pitch><step>${letter(p[1])}</step>${alter(p[1]) ? `<alter>${alter(p[1])}</alter>` : ''}<octave>${oct(p)}</octave></pitch><duration>${g.d}</duration>${T.map(x => `<tie type="${x}"/>`).join('')}${tail}${len}${tm}<staff>${st + 1}</staff>${note(T.map(x => `<tied type="${x}"/>`).join('') + (k ? '' : tn))}${sung}</note>`;
           });
         }
       }
@@ -298,6 +323,6 @@ const Music = (() => {
     parts.push(`xref\n0 ${off.length + 1}\n0000000000 65535 f \n${off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size ${off.length + 1}/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`);
     return join(parts);
   }
-  return {letter, alter, name, pretty, oct, line, spell, simple, inKey, tonic, parse, voice, pattern, progression, numeral, shift, transpose, moveChord, beatOf, barOf, DUR, TDUR, DYN, loud, tidy, hasTrip, split, segs, bars, carve, put, musicxml, midi, zip, pdf, mod, STEP};
+  return {letter, alter, name, pretty, oct, line, spell, simple, inKey, tonic, parse, voice, pattern, progression, numeral, shift, transpose, moveChord, beatOf, barOf, DUR, TDUR, DYN, loud, tidy, hasTrip, hymn, sheet, split, segs, bars, carve, put, musicxml, midi, zip, pdf, mod, STEP};
 })();
 if (typeof module !== 'undefined') module.exports = Music;

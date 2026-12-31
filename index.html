@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Piano score writer</title>
-<meta name="claude:search" content="A sheet music editor for piano with a white page of grand staff notation on a felt-red ground and a playable keyboard below. You write notes, add triplets and dynamics, type chord names or Roman numerals to fill the bass clef with root position chords, transpose the whole score or chosen bars, and hear it on a sampled grand piano. Also called a notation editor, score maker or music composer.">
+<meta name="claude:search" content="A sheet music editor for piano with a white page of grand staff notation on a felt-red ground and a playable keyboard below. You write notes, open public-domain hymns with words and chord sheets, add triplets and dynamics, type chord names or Roman numerals to fill the bass clef with root position chords, transpose the whole score or chosen bars, and hear it on a sampled grand piano. Also called a notation editor, score maker or music composer.">
 <meta name="description" content="Write piano sheet music in your browser: type chords to fill the bass clef, transpose, and hear it played.">
 <meta name="theme-color" content="#1a1416">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -37,6 +37,7 @@ header button{padding:0 11px}
 </style>
 <header>
  <h1 id="h1">Piano score writer</h1>
+ <button id="bookbtn">Hymns</button>
  <button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 5 3 10.5 9 16v-4h5a4 4 0 0 1 0 8h-4v2h4a6 6 0 0 0 0-12H9z"/></svg></button>
  <button id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 5 6 5.500L15 16v-4h-5a4 4 0 0 0 0 8h4v2h-4a6 6 0 0 1 0-12h5z"/></svg></button>
  <button id="rew" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
@@ -88,7 +89,7 @@ header button{padding:0 11px}
    <label class="f">Position<select id="inv"><option value="0">Root position</option><option value="1">1st inversion</option><option value="2">2nd inversion</option></select></label>
    <label class="f">Each chord lasts<select id="clen"><option value="bar">One bar</option><option value="half">Half a bar</option><option value="beat">One beat</option></select></label>
   </div>
-  <div class="row"><button id="hear">Hear it</button><button id="cdel">Remove chord</button><label class="ck"><input type="checkbox" id="roman"> Show as I, IV, V</label></div>
+  <div class="row"><button id="hear">Hear it</button><button id="cdel">Remove chord</button><button id="wordsbtn">Chord sheet</button><label class="ck"><input type="checkbox" id="roman"> Show as I, IV, V</label></div>
  </div>
 
  <div class="pane" id="p-trans" hidden>
@@ -126,9 +127,29 @@ header button{padding:0 11px}
   <div id="lib" style="display:grid;gap:5px"></div>
   <div class="row" id="outs"><button id="pdf">PDF to print</button><button id="mxl" class="web">MusicXML</button><button id="mid" class="web">MIDI</button><button id="xml">MusicXML and MIDI (zip)</button><button id="json">Backup file</button></div>
   <label class="f">Open a backup file<input id="open" type="file" accept=".json,application/json" style="padding-top:8px"></label>
-  <p class="say">Piano recordings: Salamander Grand Piano by Alexander Holm, CC BY 3.0, shortened.</p>
+  <p class="say">Piano recordings: Salamander Grand Piano by Alexander Holm, CC BY 3.0, shortened. Hymn settings: Open Hymnal Project, public domain, arranged here for two hands.</p>
  </div>
 </section>
+
+<style>
+dialog{border:0;border-radius:10px;padding:0 16px 16px;width:min(720px,94vw);max-height:88vh;background:#fff;color:#1a1416;overflow:auto}
+dialog::backdrop{background:#0009}
+.bar{position:sticky;top:0;background:inherit;display:flex;gap:6px;align-items:center;padding:12px 0 10px;z-index:1}.bar h2{font-size:18px;margin:0 auto 0 0}
+.bar button{flex:none;background:#efe6e8;color:#1a1416}
+#hq{background:#fff;color:#1a1416;border-color:#8b7a7f}
+#hlist{display:grid;gap:4px;margin-top:10px}#hlist button{display:flex;gap:12px;align-items:center;text-align:left;background:#f6f0f1;color:#1a1416;padding:8px 12px;white-space:normal}
+#hlist b{min-width:44px;color:#a3142f}#hlist small{display:block;font-size:14px;color:#5f4f54}
+dialog p{margin:6px 0}#cs h2{margin:0;font-size:22px}.verse{margin-top:18px;break-inside:avoid}
+.cl{display:flex;flex-wrap:wrap;align-items:end;margin:8px 0}.cl span{display:inline-flex;flex-direction:column;padding-right:.28em}.cl span.cut{padding-right:0}
+.cl b{color:#a3142f;font-size:15px;line-height:1.2;min-height:1.2em;padding-right:.35em}.cl i{font-style:normal;font-size:17px}
+.grid{font-weight:600;font-size:18px}
+@media(max-width:420px){header{gap:4px}header button{padding:0 8px}header h1{font-size:15px}}
+@media print{html,body{height:auto;overflow:visible;background:#fff}body>*:not(#chsheet){display:none!important}#chsheet{position:static;width:auto;max-height:none;overflow:visible}.bar{display:none}}
+</style>
+<dialog id="hymns" aria-label="Hymns"><div class="bar"><h2>Sacred Songs and Solos</h2><button class="x">Close</button></div>
+ <p>68 hymns from Sankey’s book, numbered as in the 1,200 edition. Some use a different tune or wording from that book.</p>
+ <input id="hq" type="search" placeholder="Search by number, title or first line" aria-label="Search hymns" autocomplete="off"><div id="hlist">Loading…</div></dialog>
+<dialog id="chsheet" aria-label="Chord sheet"><div class="bar"><h2>Chord sheet</h2><button id="cscopy">Copy</button><button id="csprint" class="web">Print</button><button class="x">Close</button></div><div id="cs"></div></dialog>
 
 <script src="vexflow.js"></script>
 <script src="music.js"></script>
