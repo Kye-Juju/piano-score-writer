@@ -1,0 +1,2 @@
+{"name": "Piano score writer", "short_name": "Score writer", "description": "Write, transpose and play piano sheet music.", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#96223a", "theme_color": "#1a1416",
+ "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}

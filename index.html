@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Piano score writer</title>
+<meta name="claude:search" content="A sheet music editor for piano with a white page of grand staff notation on a felt-red ground and a playable keyboard below. You write notes, add triplets and dynamics, type chord names or Roman numerals to fill the bass clef with root position chords, transpose the whole score or chosen bars, and hear it on a sampled grand piano. Also called a notation editor, score maker or music composer.">
+<meta name="description" content="Write piano sheet music in your browser: type chords to fill the bass clef, transpose, and hear it played.">
+<meta name="theme-color" content="#1a1416">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--felt:light-dark(#96223a,#3b0e19);--lac:#1a1416;--lac2:#2e2427;--on:#fff;--dim:#cbbfc2;--hot:#ff6b81;--deep:#c2183a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--felt);color:var(--on);font:16px/1.4 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 13px;border:0;border-radius:8px;background:var(--lac2);color:var(--on);cursor:pointer;touch-action:manipulation;white-space:nowrap}
+button:hover{background:#40343a}button[aria-pressed=true],button[aria-selected=true]{background:#fff;color:var(--lac)}
+button.go{background:var(--deep);font-weight:600}button.go:hover{background:#d92a4d}
+button:disabled{opacity:.4;cursor:default}
+input,select{height:44px;border:1px solid #6b5a60;border-radius:8px;background:#0f0b0c;color:#fff;padding:0 10px;width:100%}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--deep);flex:none}
+:focus-visible{outline:3px solid var(--hot);outline-offset:1px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--lac);display:flex;gap:6px;align-items:center;padding:6px max(10px,env(safe-area-inset-right,0px))}
+header h1{font-size:17px;font-weight:700;margin:0 auto 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header svg,.row svg{display:block;height:24px;width:22px;margin:auto;fill:currentColor}
+header button{padding:0 11px}
+#sheet{flex:1;overflow:auto;padding:14px 10px 24px;-webkit-overflow-scrolling:touch}
+#paper{background:#fff;color:#111;max-width:1100px;margin:auto;box-shadow:0 5px 0 #0003;min-height:200px;cursor:pointer;user-select:none;-webkit-user-select:none}
+#paper svg{display:block}
+#paper p{color:#111;padding:40px 20px;margin:0;text-align:center}
+#msg{position:fixed;left:50%;top:66px;transform:translateX(-50%);background:#fff;color:#1a1416;padding:10px 16px;border-radius:8px;box-shadow:0 3px 14px #0006;max-width:92vw;z-index:5}
+</style>
+<header>
+ <h1 id="h1">Piano score writer</h1>
+ <button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 5 3 10.5 9 16v-4h5a4 4 0 0 1 0 8h-4v2h4a6 6 0 0 0 0-12H9z"/></svg></button>
+ <button id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 5 6 5.500L15 16v-4h-5a4 4 0 0 0 0 8h4v2h-4a6 6 0 0 1 0-12h5z"/></svg></button>
+ <button id="rew" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+ <button id="play" class="go">Play</button>
+</header>
+<main id="sheet"><div id="paper"><p id="wait">Setting out the staves…</p></div></main>
+<div id="msg" role="status" hidden></div>
+
+<style>
+#dock{background:var(--lac);padding:6px 10px max(8px,env(safe-area-inset-bottom,0px))}
+#dock>*{max-width:1100px;margin-inline:auto}
+#tabs{display:flex;gap:4px;margin-bottom:8px}#tabs button{flex:1 1 auto;padding:0 6px;font-weight:600;background:none;color:var(--dim)}
+#tabs button[aria-selected=true]{background:#fff;color:var(--lac)}
+.pane{max-height:46vh;overflow:auto;display:grid;gap:8px;padding:2px}
+.row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.row.eq>button{flex:1 1 auto;padding:0 3px}.go,.row>button{flex-shrink:0}@media(max-width:420px){.row.eq{gap:4px;flex-wrap:nowrap}.row.eq>button,#tabs button{font-size:14px;flex-shrink:1}.row.eq>button{padding:0 2px}}
+.row svg.n{height:28px;width:18px}
+.f{display:grid;gap:3px;flex:1 1 96px;font-size:14px;color:var(--dim)}.f>*{font-size:16px;color:#fff}
+.ck{display:flex;gap:8px;align-items:center;min-height:44px}
+.say{font-size:15px;color:var(--dim);margin:0;min-height:21px}.say b{color:#fff}
+.pane h2{font-size:15px;margin:6px 0 0}
+#keys{position:relative;height:112px;display:flex;touch-action:none;user-select:none;-webkit-user-select:none}
+#keys button{min-height:0;padding:0 0 5px;border-radius:0 0 5px 5px;touch-action:none}
+#keys .w{flex:1;background:#fff;color:#7a6a6e;border:1px solid #1a1416;border-top:0;align-self:stretch;display:flex;align-items:end;justify-content:center;font-size:13px}
+#keys .b{position:absolute;top:0;height:62%;background:#1a1416;z-index:1;border:1px solid #000}
+#keys .on{background:var(--hot)!important}
+#keys::before{content:"";position:absolute;inset:-4px 0 auto;height:4px;background:var(--deep)}
+@media(max-height:560px){#keys{height:80px}}
+</style>
+<section id="dock">
+ <div id="tabs" role="tablist"></div>
+
+ <div class="pane" id="p-notes">
+  <div class="row eq" id="durs"></div>
+  <div class="row eq">
+   <button id="staff" aria-label="Switch hand">Treble</button>
+   <button id="left" aria-label="Previous">◀</button><button id="right" aria-label="Next">▶</button>
+   <button id="up" aria-label="Pitch up a semitone">▲</button><button id="down" aria-label="Pitch down a semitone">▼</button>
+   <button id="enh" aria-label="Respell sharp or flat">♯/♭</button><button id="del" aria-label="Delete">Del</button><button id="pen" aria-label="Pen, tap the staff to write">Pen</button>
+  </div>
+  <div class="row" style="flex-wrap:nowrap"><button id="o-" aria-label="Lower octave">‹</button><div id="keys" style="flex:1"></div><button id="o+" aria-label="Higher octave">›</button></div>
+ </div>
+
+ <div class="pane" id="p-chords" hidden>
+  <div class="row" style="flex-wrap:nowrap"><input id="chord" aria-label="Chords" placeholder="Cmaj7, or C | Am F | G7, or ii V I" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="fill" class="go">Fill bass</button></div>
+  <p class="say" id="csay"></p>
+  <div class="row">
+   <label class="f">Pattern<select id="pat"><option value="block">Whole chord</option><option value="root">Root note only</option><option value="oct">Root in octaves</option><option value="pulse">Chord on every beat</option><option value="alb">Broken, low high mid high</option><option value="arp">Arpeggio up and down</option></select></label>
+   <label class="f">Position<select id="inv"><option value="0">Root position</option><option value="1">1st inversion</option><option value="2">2nd inversion</option></select></label>
+   <label class="f">Each chord lasts<select id="clen"><option value="bar">One bar</option><option value="half">Half a bar</option><option value="beat">One beat</option></select></label>
+  </div>
+  <div class="row"><button id="hear">Hear it</button><button id="cdel">Remove chord</button><label class="ck"><input type="checkbox" id="roman"> Show as I, IV, V</label></div>
+ </div>
+
+ <div class="pane" id="p-trans" hidden>
+  <div class="row">
+   <label class="f">Transpose<select id="scope"><option value="all">Whole score</option><option value="sec">Section</option></select></label>
+   <label class="f sec">From bar<input id="b1" type="number" inputmode="numeric" min="1"></label>
+   <label class="f sec">To bar<input id="b2" type="number" inputmode="numeric" min="1"></label>
+   <label class="f sec">Hands<select id="hands"><option value="2">Both</option><option value="0">Right</option><option value="1">Left</option></select></label>
+  </div>
+  <div class="row">
+   <label class="f" style="flex-basis:190px">Move by<select id="intv"></select></label>
+   <button id="tdn">Down</button><button id="tup" class="go">Up</button>
+  </div>
+  <div class="row" id="tokey"><label class="f">Or move to the key of<select id="tkey"></select></label><button id="tgo" style="align-self:end">Move to key</button></div>
+  <div class="row sec"><button id="copy">Copy section</button><button id="paste">Paste at cursor</button><button id="clr">Clear section</button></div>
+  <p class="say" id="tsay"></p>
+ </div>
+
+ <div class="pane" id="p-score" hidden>
+  <div class="row"><label class="f" style="flex-basis:160px">Title<input id="title"></label><label class="f" style="flex-basis:130px">Composer<input id="by"></label></div>
+  <div class="row">
+   <label class="f">Key signature<select id="key"></select></label>
+   <label class="f">Time<select id="time"></select></label>
+   <label class="f">Tempo<input id="tempo" type="number" inputmode="numeric" min="20" max="300"></label>
+  </div>
+  <div class="row"><button id="badd">Add bar at end</button><button id="bins">Insert bar at cursor</button><button id="bdel">Delete bar at cursor</button></div>
+  <div class="row"><label class="f" style="flex:0 1 170px">Loudness from cursor<select id="dyn"><option value="">No mark</option><option value="pp">pp, very soft</option><option value="p">p, soft</option><option value="mp">mp, medium soft</option><option value="mf">mf, medium loud</option><option value="f">f, loud</option><option value="ff">ff, very loud</option></select></label><button id="midi" class="web" style="align-self:end">Connect MIDI keyboard</button></div>
+  <div class="row"><label class="ck"><input type="checkbox" id="metro"> Metronome</label><label class="ck"><input type="checkbox" id="loop"> Loop playback</label><label class="f" style="flex:0 1 120px">Zoom<select id="zoom"><option value=".65">Small</option><option value=".85">Medium</option><option value="1.1">Large</option><option value="1.4">Very large</option></select></label></div>
+  <p class="say">Computer keys: A to G write notes, Shift adds to the chord, 1 to 5 set length, T triplet, R rest, . dot, arrows move, Backspace deletes, Space plays.</p>
+ </div>
+
+ <div class="pane" id="p-file" hidden>
+  <div class="row"><button id="save" class="go">Save to my scores</button><button id="new">New blank score</button><button id="share" class="web">Share link</button></div>
+  <p class="say" id="savenote" style="min-height:0"></p>
+  <div id="lib" style="display:grid;gap:5px"></div>
+  <div class="row" id="outs"><button id="pdf">PDF to print</button><button id="mxl" class="web">MusicXML</button><button id="mid" class="web">MIDI</button><button id="xml">MusicXML and MIDI (zip)</button><button id="json">Backup file</button></div>
+  <label class="f">Open a backup file<input id="open" type="file" accept=".json,application/json" style="padding-top:8px"></label>
+  <p class="say">Piano recordings: Salamander Grand Piano by Alexander Holm, CC BY 3.0, shortened.</p>
+ </div>
+</section>
+
+<script src="vexflow.js"></script>
+<script src="music.js"></script>
+<script src="app.js"></script>
+</body></html>
