@@ -63,10 +63,10 @@ function engrave(host, W, pageH) {
           keys: g.n ? ps.map(p => `${M.name(p[1]).toLowerCase()}/${M.oct(p)}`) : [st ? 'd/3' : 'b/4']});
         ps.forEach((p, k) => {
           const L = M.line(p), a = M.alter(p[1]), now = L in seen ? seen[L] : M.alter(M.inKey(L, S.key.f)[1]);
-          if (a !== now && !g.from) { v.addModifier(new VF.Accidental({'-2':'bb','-1':'b',0:'n',1:'#',2:'##'}[a]), k); seen[L] = a; }
+          if (a !== now && !g.from && !(g.n && M.heldIn(S, st, g.n, p))) { v.addModifier(new VF.Accidental({'-2':'bb','-1':'b',0:'n',1:'#',2:'##'}[a]), k); seen[L] = a; }
         });
         if (dot) VF.Dot.buildAndAttach([v], {all: true});
-        return {...g, v, st, whole};
+        return {...g, v, st, whole, ps};
       });
       const tups = [...new Set(items.map(x => x.tup).filter(Boolean))].map(t => new VF.Tuplet(items.filter(x => x.tup === t).map(x => x.v), {num_notes: t.num, notes_occupied: t.of, ratioed: false}));
       const voice = new VF.Voice({num_beats: S.time[0], beat_value: S.time[1]}).setMode(VF.Voice.Mode.SOFT).addTickables(items.map(x => x.v));
@@ -134,8 +134,9 @@ function engrave(host, W, pageH) {
         for (const it of q.items) {
           it.x = it.v.getAbsoluteX() + (it.whole ? 0 : 6); it.s = s; it.bar = m.i;
           if (!it.whole) pts[it.t] = Math.min(pts[it.t] ?? 1e9, it.x);
-          if (it.from && last[st]) {
-            const ix = it.n.p.map((_, j) => j), a = last[st], tie = (f, l) => new VF.StaveTie({first_note: f, last_note: l, first_indices: ix, last_indices: ix});
+          const on = it.n && last[st] ? it.ps.filter(p => it.from || M.heldIn(S, st, it.n, p)) : [];
+          if (on.length) {
+            const a = last[st], at = L => on.map(p => L.findIndex(q => q[0] === p[0])), tie = (f, l) => new VF.StaveTie({first_note: f, last_note: l, first_indices: at(a.ps), last_indices: at(it.ps)});
             if (a.s === s) tie(a.v, it.v).setContext(ctx).draw();
             else { tie(a.v, null).setContext(svgs[a.s.page].ctx).draw(); tie(null, it.v).setContext(ctx).draw(); }
           }
@@ -256,12 +257,12 @@ async function play(from, to) {
   stop(); audio(); $('play').textContent = 'Loading'; const me = player = {live: []};
   await loading; if (player !== me) return;
   let spt = 60 / S.tempo / M.beatOf(S.time), beat = M.beatOf(S.time), t0 = ac.currentTime + .12, base = from, at = from;
-  const ev = () => S.staves.flat().filter(n => n.t >= from && n.t < to).sort((a, b) => a.t - b.t); let q = ev(), i = 0, k = Math.ceil(from / beat) * beat;
+  const ev = () => M.presses(S).filter(n => n.t >= from && n.t < to).sort((a, b) => a.t - b.t); let q = ev(), i = 0, k = Math.ceil(from / beat) * beat;
   $('play').textContent = 'Stop';
   const pump = () => {
     const lim = ac.currentTime + .25;
     for (;;) {
-      while (i < q.length && t0 + (q[i].t - base) * spt < lim) { const n = q[i++], w = Math.max(ac.currentTime, t0 + (n.t - base) * spt); for (const [m] of n.p) me.live.push(tone(m, w, n.d * spt * .97, M.loud(S, n.t) * (n.t % bar() ? .95 : 1.1))); }
+      while (i < q.length && t0 + (q[i].t - base) * spt < lim) { const n = q[i++], w = Math.max(ac.currentTime, t0 + (n.t - base) * spt); me.live.push(tone(n.m, w, n.d * spt * .97, M.loud(S, n.t) * (n.t % bar() ? .95 : 1.1))); }
       while (ui.metro && k < to && t0 + (k - base) * spt < lim) { click(Math.max(ac.currentTime, t0 + (k - base) * spt), k % bar() === 0); k += beat; }
       if (ui.loop && t0 + (to - base) * spt < lim) { t0 += (to - base) * spt; me.wrap = t0; i = 0; k = Math.ceil(from / beat) * beat; base = from; continue; }
       break;

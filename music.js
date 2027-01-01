@@ -153,7 +153,7 @@ const Music = (() => {
   function transpose(S, {n, df, a = 0, b = Infinity, staves = [0, 1], key = false}) {
     const hit = x => x.t >= a && x.t < b, ns = staves.flatMap(s => S.staves[s].filter(hit));
     if (ns.some(x => x.p.some(([m]) => m + n < 21 || m + n > 108))) return false;
-    for (const x of ns) x.p = x.p.map(([m, f]) => [m + n, simple(f + df)]);
+    for (const x of ns) x.p = x.p.map(([m, f, h]) => h ? [m + n, simple(f + df), 1] : [m + n, simple(f + df)]);
     if (staves.includes(1)) for (const c of S.chords) if (hit(c)) c.text = moveChord(c.text, df);
     if (key) S.key.f += df;
     return true;
@@ -221,6 +221,15 @@ const Music = (() => {
     if (at < B) add(at, B, null);
     return out;
   }
+  // A pitch [midi, fifths, 1] is held over from the note just before it, so one part of a chord can
+  // sustain while another moves. These find the two ends of such a tie.
+  const near = (S, st, n, d) => S.staves[st][S.staves[st].indexOf(n) + d];
+  const heldIn = (S, st, n, p) => { const b = p[2] && near(S, st, n, -1); return !!b && b.t + b.d === n.t && b.p.some(q => q[0] === p[0]); };
+  const heldOut = (S, st, n, p) => { const a = near(S, st, n, 1), q = a && a.t === n.t + n.d && a.p.find(q => q[0] === p[0]); return !!q && !!q[2]; };
+  // Every key press, held notes joined: {t, d, m, st}
+  const presses = S => S.staves.flatMap((s, st) => s.flatMap(n => n.p.filter(p => !heldIn(S, st, n, p)).map(p => {
+    let d = n.d, x = n; while (heldOut(S, st, x, p)) { x = near(S, st, x, 1); d += x.d; } return {t: n.t, d, m: p[0], st};
+  })));
   const bars = S => Math.max(S.len, Math.ceil(Math.max(0, ...S.staves.flat().map(n => n.t + n.d), ...S.chords.map(c => c.t + 1)) / barOf(S.time)));
   // Clears [a,b) in one hand, shortening a note that runs into it.
   const carve = (S, st, a, b) => { S.staves[st] = S.staves[st].filter(n => { if (n.t >= a && n.t < b) return false; if (n.t < a && n.t + n.d > a) n.d = a - n.t; return true; }); };
@@ -275,7 +284,7 @@ const Music = (() => {
           const len = `<type>${XT[ty]}</type>${dot ? '<dot/>' : ''}`, note = x => x ? `<notations>${x}</notations>` : '';
           if (!g.n) o += `<note><rest${whole ? ' measure="yes"' : ''}/><duration>${g.d}</duration>${tail}${whole ? '' : len + tm}<staff>${st + 1}</staff>${note(tn)}</note>`;
           else g.n.p.forEach((p, k) => {
-            const T = [g.from && 'stop', g.to && 'start'].filter(Boolean), sung = st || k || g.from ? '' : (S.words || []).map((v, j) => { const i = v.findIndex(x => x[0] === g.t); if (i < 0) return ''; const w = v[i][1], cut = w.endsWith('-'), was = i && v[i - 1][1].endsWith('-'); return `<lyric number="${j + 1}"><syllabic>${cut ? was ? 'middle' : 'begin' : was ? 'end' : 'single'}</syllabic><text>${esc(cut ? w.slice(0, -1) : w)}</text></lyric>`; }).join('');
+            const T = [(g.from || heldIn(S, st, g.n, p)) && 'stop', (g.to || heldOut(S, st, g.n, p)) && 'start'].filter(Boolean), sung = st || k || g.from ? '' : (S.words || []).map((v, j) => { const i = v.findIndex(x => x[0] === g.t); if (i < 0) return ''; const w = v[i][1], cut = w.endsWith('-'), was = i && v[i - 1][1].endsWith('-'); return `<lyric number="${j + 1}"><syllabic>${cut ? was ? 'middle' : 'begin' : was ? 'end' : 'single'}</syllabic><text>${esc(cut ? w.slice(0, -1) : w)}</text></lyric>`; }).join('');
             o += `<note>${k ? '<chord/>' : ''}<pitch><step>${letter(p[1])}</step>${alter(p[1]) ? `<alter>${alter(p[1])}</alter>` : ''}<octave>${oct(p)}</octave></pitch><duration>${g.d}</duration>${T.map(x => `<tie type="${x}"/>`).join('')}${tail}${len}${tm}<staff>${st + 1}</staff>${note(T.map(x => `<tied type="${x}"/>`).join('') + (k ? '' : tn))}${sung}</note>`;
           });
         }
@@ -286,7 +295,7 @@ const Music = (() => {
   }
   function midi(S) {
     const ev = [], u32 = n => [n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255], us = Math.round(6e7 / (S.tempo * beatOf(S.time) / 24));
-    S.staves.forEach((s, ch) => s.forEach(n => n.p.forEach(([m]) => ev.push([n.t, 1, 0x90 | ch, m, Math.round(loud(S, n.t) * 112)], [n.t + n.d, 0, 0x80 | ch, m, 0]))));
+    for (const {t, d, m, st} of presses(S)) ev.push([t, 1, 0x90 | st, m, Math.round(loud(S, t) * 112)], [t + d, 0, 0x80 | st, m, 0]);
     ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const vl = n => { const o = [n & 127]; while (n >>= 7) o.unshift(n & 127 | 128); return o; };
     const tr = [0, 255, 81, 3, us >> 16, us >> 8 & 255, us & 255, 0, 255, 88, 4, S.time[0], Math.log2(S.time[1]), 24, 8]; let at = 0;
@@ -323,6 +332,6 @@ const Music = (() => {
     parts.push(`xref\n0 ${off.length + 1}\n0000000000 65535 f \n${off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size ${off.length + 1}/Root 1 0 R>>\nstartxref\n${at}\n%%EOF`);
     return join(parts);
   }
-  return {letter, alter, name, pretty, oct, line, spell, simple, inKey, tonic, parse, voice, pattern, progression, numeral, shift, transpose, moveChord, beatOf, barOf, DUR, TDUR, DYN, loud, tidy, hasTrip, hymn, sheet, split, segs, bars, carve, put, musicxml, midi, zip, pdf, mod, STEP};
+  return {letter, alter, name, pretty, oct, line, spell, simple, inKey, tonic, parse, voice, pattern, progression, numeral, shift, transpose, moveChord, beatOf, barOf, DUR, TDUR, DYN, loud, tidy, hasTrip, hymn, sheet, heldIn, heldOut, presses, split, segs, bars, carve, put, musicxml, midi, zip, pdf, mod, STEP};
 })();
 if (typeof module !== 'undefined') module.exports = Music;
