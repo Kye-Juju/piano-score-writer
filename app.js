@@ -35,6 +35,7 @@ const fix = o => {
   try {
     o = {...blank(), v: 0, ...clone(o)}; o.title = String(o.title || 'Untitled'); o.by = String(o.by || ''); o.id = String(o.id).replace(/[^\w-]/g, '') || uid();
     if (!Array.isArray(o.dyn)) o.dyn = []; if (!Array.isArray(o.words)) o.words = [];
+    o.h = o.h && Number.isInteger(o.h.n) && /^(book|alt|page)$/.test(o.h.v) ? {n: o.h.n, v: o.h.v} : undefined; o.chk = Array.isArray(o.chk) ? o.chk.filter(Number.isInteger).slice(0, 999) : undefined;
     if (o.v !== 2) { o.v = 2; for (const n of o.staves.flat()) { n.t *= 3; n.d *= 3; } for (const c of o.chords) c.t *= 3; }
     return valid(o) ? o : null;
   } catch { return null; }
@@ -42,6 +43,7 @@ const fix = o => {
 const store = () => { try { localStorage.setItem('score-draft', JSON.stringify({S, ui})); } catch {} };
 const edit = fn => { const was = JSON.stringify(S); if (fn() === false) { S = JSON.parse(was); return false; }
   M.tidy(S); if (M.hasTrip(S) && M.beatOf(S.time) === 36) { S = JSON.parse(was); draw(); say('Triplets need a simple time such as 4/4 or 3/4.'); return false; }
+  if (S.chk) { const o = JSON.parse(was), B = bar(), at = (x, i) => JSON.stringify(x.staves.map(s => s.filter(n => n.t < (i + 1) * B && n.t + n.d > i * B))); if (o.len === S.len) S.chk = S.chk.filter(i => at(o, i) === at(S, i)); }   // a corrected bar loses its mark
   if (JSON.stringify(S) !== was) { undo.push(was); if (undo.length > 200) undo.shift(); redo = []; } S.len = M.bars(S); store(); draw(); return true; };
 let mt; const say = s => { $('msg').textContent = s; $('msg').hidden = false; clearTimeout(mt); mt = setTimeout(() => $('msg').hidden = true, 3200); };
 const bar = () => M.barOf(S.time), end = () => S.len * bar();
@@ -160,7 +162,7 @@ const xAt = (g, t) => { let p = g.pts[0]; for (const q of g.pts) { if (q[0] >= t
 let shownW = 0;
 function draw() {
   if (!VF) { $('wait').textContent = 'The notation library did not load. Check your connection and reload the page.'; return; }
-  const w = $('paper').clientWidth, z = +ui.zoom; shownW = w;
+  const w = $('paper').clientWidth || Math.min(1100, $('sheet').clientWidth - 20), z = +ui.zoom; shownW = w;
   geo = engrave($('paper'), w / z, 0);
   const v = geo.svgs[0].svg; v.setAttribute('width', w); v.setAttribute('height', v.viewBox.baseVal.height * z); v.style.cssText = `width:${w}px;height:${v.viewBox.baseVal.height * z}px`;
   geo.z = z; mark(); sync();
@@ -171,6 +173,7 @@ function mark() {                                                   // selection
   const {a, b} = sel, B = bar();
   for (const q of geo.bars) {
     const A = q.i * B, s = q.s;
+    if (S.chk?.includes(q.i)) mk('rect', {x: q.x0 + 1, y: s.t - 12, width: q.x1 - q.x0 - 2, height: s.b - s.t + 64, fill: '#fff0b3', stroke: 'none'}, g.back);
     const Y = sel.both ? [s.t - 14, s.b + 54] : sel.st ? [s.b - 16, s.b + 56] : [s.t - 16, s.t + 56];
     if (b > a && a < A + B && b > A) { const x0 = a <= A ? q.x0 : xAt(q, a) - 9, x1 = b >= A + B ? q.x1 : xAt(q, b) - 9; mk('rect', {x: x0, y: Y[0], width: Math.max(4, x1 - x0), height: Y[1] - Y[0], fill: '#ffc9d2', stroke: 'none'}, g.back); }
     if (a >= A && a < A + B) mk('rect', {x: xAt(q, a) - 10, y: Y[0], width: 2.5, height: Y[1] - Y[0], fill: '#c2183a', stroke: 'none'}, g.back);
@@ -331,7 +334,7 @@ $('o-').onclick = () => { octv--; keys(); }; $('o+').onclick = () => { octv++; k
 const hand = () => { sel = {st: 1 - sel.st, a: sel.a, b: sel.a, both: false}; octv = sel.st ? 2 : 4; keys(); mark(); sync(); };
 $('staff').onclick = hand; $('left').onclick = () => step(-1); $('right').onclick = () => step(1);
 $('up').onclick = () => nudge(1); $('down').onclick = () => nudge(-1); $('enh').onclick = respell; $('del').onclick = del;
-const time = (from, to) => { if (!from.length) return; stop(); to.push(JSON.stringify(S)); S = JSON.parse(from.pop()); if (sel.a >= S.len * bar()) sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); };
+const time = (from, to) => { if (!from.length) return; stop(); view = ''; to.push(JSON.stringify(S)); S = JSON.parse(from.pop()); if (sel.a >= S.len * bar()) sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); };
 $('undo').onclick = () => time(undo, redo); $('redo').onclick = () => time(redo, undo);
 
 // chords
@@ -394,7 +397,7 @@ $('key').onchange = e => edit(() => { S.key = {f: parseInt(e.target.value), mino
 $('time').onchange = e => { stop(); edit(() => { S.time = e.target.value.split('/').map(Number); S.len = 1; }); go(0); };
 $('tempo').onchange = e => { const v = Math.max(20, Math.min(300, Math.round(+e.target.value) || 100)); edit(() => { S.tempo = v; }); };
 $('badd').onclick = () => { edit(() => { S.len++; }); reveal(end() - 1); };
-const shiftBars = (t, d) => { for (const s of S.staves) for (const n of s) { if (n.t >= t) n.t += d; } for (const c of [...S.chords, ...S.dyn]) if (c.t >= t) c.t += d; for (const v of S.words) for (const w of v) if (w[0] >= t) w[0] += d; };
+const shiftBars = (t, d) => { for (const s of S.staves) for (const n of s) { if (n.t >= t) n.t += d; } for (const c of [...S.chords, ...S.dyn]) if (c.t >= t) c.t += d; for (const v of S.words) for (const w of v) if (w[0] >= t) w[0] += d; if (S.chk) S.chk = S.chk.filter(i => d > 0 || i !== t / bar() - 1).map(i => i * bar() >= t ? i + d / bar() : i); };
 $('bins').onclick = () => { const t = Math.floor(sel.a / bar()) * bar(); edit(() => { for (const s of S.staves) for (const n of s) if (n.t < t && n.t + n.d > t) n.d = t - n.t; shiftBars(t, bar()); S.len++; }); go(t); };
 $('bdel').onclick = () => { if (S.len < 2) return say('A score needs at least one bar.'); const t = Math.floor(sel.a / bar()) * bar(); edit(() => { M.carve(S, 0, t, t + bar()); M.carve(S, 1, t, t + bar()); S.chords = S.chords.filter(c => c.t < t || c.t >= t + bar()); S.dyn = S.dyn.filter(c => c.t < t || c.t >= t + bar()); S.words = S.words.map(v => v.filter(w => w[0] < t || w[0] >= t + bar())); shiftBars(t + bar(), -bar()); S.len--; }); go(Math.min(t, end() - bar())); };
 $('dyn').onchange = e => { const v = e.target.value, t = sel.a; edit(() => { S.dyn = S.dyn.filter(x => x.t !== t); if (v) { S.dyn.push({t, v}); S.dyn.sort((a, b) => a.t - b.t); } }); };
@@ -407,7 +410,7 @@ $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen(
 $('zoom').onchange = e => { ui.zoom = e.target.value; store(); draw(); };
 
 function sync(fromTap) {
-  $('h1').textContent = S.title; $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+  versions(); $('h1').textContent = S.title; $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
   $('staff').textContent = sel.st ? 'Bass' : 'Treble'; $('staff').setAttribute('aria-label', `Writing in the ${sel.st ? 'left hand, bass clef' : 'right hand, treble clef'}. Switch`);
   for (const b of $('durs').children) b.setAttribute('aria-pressed', b.dataset.d ? +b.dataset.d === ui.d : b.id !== 'rest' && !!ui[b.id]); $('pen').setAttribute('aria-pressed', !!ui.pen); $('dyn').value = S.dyn.find(x => x.t === sel.a)?.v || '';
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
@@ -443,25 +446,57 @@ addEventListener('keydown', e => {
 // ---------- files and saved scores ----------
 const load = o => { stop(); undo = []; redo = []; S = o; S.len = M.bars(S); sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); $('sheet').scrollTop = 0; };
 let sure = 0; $('new').onclick = () => { if (Date.now() - sure > 4000 && S.staves.flat().length) { sure = Date.now(); $('new').textContent = 'Tap again to replace'; setTimeout(() => $('new').textContent = 'New blank score', 4000); return; } sure = 0; $('new').textContent = 'New blank score'; load(blank()); };
-// hymns
-let book = null;
+// hymns: book.json lists all 1,200; the music is in hymns.json (entered or from other hymnals) and book/*.json (read from the scan)
+let book = null, view = '', shownV = ''; const chunks = {}, kept = {};
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
+const grab = async u => { const r = await fetch(u); if (!r.ok) throw 0; return r.json(); };
+async function library() {
+  if (book) return; const [list, own] = await Promise.all([grab('book.json'), grab('hymns.json')]); const at = Object.fromEntries(own.map(h => [h.n, h]));
+  for (const e of list) { const h = at[e.n]; e.own = h; e.vs = [...(h?.src === 'book' || e.c != null ? ['book'] : []), ...(h && h.src !== 'book' ? ['alt'] : []), ...(web && e.p ? ['page'] : [])]; }
+  book = list;
+}
+const entry = n => book?.find(e => e.n === n);
+async function music(e, v) {
+  if (kept[e.n + v]) return fix(JSON.parse(kept[e.n + v]));
+  if (v === 'page') return fix({...blank(), title: e.title, h: {n: e.n, v}});
+  const h = v === 'alt' || e.own?.src === 'book' ? e.own : (chunks[Math.floor(e.n / 50)] ??= await grab(`book/${Math.floor(e.n / 50)}.json`))[e.n];
+  return fix({...M.hymn(h), v: 2, id: uid(), h: {n: e.n, v}, chk: h.x});
+}
+async function openHymn(e, v, keep) {
+  let s; try { s = await music(e, v); } catch { return say('That hymn did not load. Check your connection and try again.'); } if (!s) return say('That hymn could not be opened.');
+  stop(); if (keep && S.h && S.h.v !== 'page') kept[S.h.n + S.h.v] = JSON.stringify(S); undo.push(JSON.stringify(S)); redo = [];
+  S = s; S.len = M.bars(S); sel = {st: 0, a: 0, b: 0, both: false}; view = v === 'page' ? 'page' : ''; store(); draw(); $('sheet').scrollTop = 0; if (view) topage(e); return true;
+}
+const topage = e => { const i = $('scan').firstChild; if (i) $('sheet').scrollTop = e.y > .1 ? i.offsetTop - $('sheet').offsetTop + i.clientHeight * e.y - 12 : 0; };
+const VN = {book: 'Your book', alt: 'Other version', page: 'Book page'};
+function versions() {                                               // the tabs above a hymn
+  const e = S.h && entry(S.h.n), box = $('vers'); if (S.h && !book) library().then(versions, () => {});
+  box.hidden = !e; $('paper').hidden = false; $('scan').hidden = true; if (!e) { view = ''; return; }
+  const page = e.vs.includes('page') && (view === 'page' || S.h.v === 'page'), key = e.n + S.h.v + page; $('paper').hidden = page; $('scan').hidden = !page;
+  const n = S.chk?.length || 0, own = e.own?.src === 'book';
+  $('vnote').textContent = page ? (S.h.v === 'page' ? 'Only the scanned page is here so far, so there is nothing to play.' : e.q && S.h.v === 'book' ? 'The scanned page. The software read this one badly, so Play will have wrong rhythms.' : 'The scanned page. Play still plays the notes.') : S.h.v === 'alt' ? e.n > 1200 ? 'From another hymnal. This song is not in your book.' : 'From another hymnal. The tune, key or words may differ from your book.' : own ? 'Entered from your book by hand.' : n ? `Read from your book by software. ${n === 1 ? 'The yellow bar needs' : `The ${n} yellow bars need`} checking against the book page.` : 'Read from your book by software. Check it against the book page if something sounds wrong.';
+  if (key === shownV) return; shownV = key; $('vtabs').textContent = '';
+  for (const v of e.vs) { const b = document.createElement('button'); b.textContent = VN[v]; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', v === (page ? 'page' : S.h.v));
+    b.onclick = () => { if (v === 'page') { view = 'page'; versions(); topage(e); } else if (v === S.h.v) { view = ''; versions(); draw(); } else openHymn(e, v, true); }; $('vtabs').append(b); }
+  if (page && $('scan').dataset.n !== String(e.n)) { $('scan').dataset.n = e.n; $('scan').textContent = ''; for (let p = e.p[0]; p <= e.p[1]; p++) { const im = new Image(); im.width = 1400; im.height = 2235; im.alt = `Scanned page with no. ${e.n}, ${e.title}`; im.src = `pages/${p}.webp`; $('scan').append(im); } }
+}
 function listHymns() {
   const q = plain($('hq').value).trim(), box = $('hlist'); box.textContent = '';
-  const hit = book.filter(h => (!ui.fam || h.fam) && (/^\d+$/.test(q) ? String(h.n).startsWith(q) : plain(h.title + ' ' + h.first).includes(q)));
+  const hit = book.filter(h => (!ui.fam || h.fam) && (/^\d+$/.test(q) ? String(h.n).startsWith(q) : plain(h.title + ' ' + h.first + ' ' + (h.own ? h.own.title + ' ' + h.own.first : '')).includes(q)));
   for (const h of hit) {
-    const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), f = document.createElement('small'); n.textContent = h.n; t.textContent = h.title; f.textContent = h.first + '…';
-    t.append(f); b.append(n, t); b.onclick = () => { const s = fix({...M.hymn(h), v: 2, id: uid()}); if (!s) return say('That hymn could not be opened.'); stop(); undo.push(JSON.stringify(S)); redo = []; S = s; S.len = M.bars(S); sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); $('sheet').scrollTop = 0; $('hymns').close(); say(`Opened no. ${h.n}. Undo brings back what you had.`); };
+    const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), f = document.createElement('small'); n.textContent = h.n > 1200 ? '+' : h.n; t.textContent = h.title;
+    f.textContent = [h.first && h.first + '…', h.n > 1200 ? 'not in the book' : h.vs.length === 1 && h.vs[0] === 'page' ? 'page only' : h.vs.includes('alt') && h.vs.includes('book') ? '2 versions' : ''].filter(Boolean).join(' · ');
+    t.append(f); b.append(n, t); b.disabled = !h.vs.length; b.onclick = async () => { const v = h.vs.includes('alt') && h.c > 0 ? 'alt' : h.vs[0]; if (await openHymn(h, v)) { if (h.q && v === 'book' && h.vs.includes('page')) { view = 'page'; versions(); topage(h); } $('hymns').close(); say(`Opened ${h.n > 1200 ? h.title : 'no. ' + h.n}. Undo brings back what you had.`); } };
     box.append(b);
   }
-  if (!hit.length) box.textContent = 'No match among the hymns included so far.';
+  if (!hit.length) box.textContent = 'No match in the book.';
 }
 $('bookbtn').onclick = async () => {
   $('hymns').showModal();
-  if (!book) try { const r = await fetch('hymns.json'); if (!r.ok) throw 0; book = await r.json(); } catch { $('hlist').textContent = 'The hymns did not load. Check your connection and try again.'; return; }
+  try { await library(); } catch { $('hlist').textContent = 'The hymns did not load. Check your connection and try again.'; return; }
   listHymns();
 };
-$('hq').oninput = () => book && listHymns();
+let hqt; $('hq').oninput = () => { clearTimeout(hqt); hqt = setTimeout(() => book && listHymns(), 120); };
 $('fam').onchange = e => { ui.fam = e.target.checked; store(); book && listHymns(); };
 const keyName = () => `${M.pretty(M.name(M.tonic(S.key)))} ${S.key.minor ? 'minor' : 'major'}`;
 $('wordsbtn').onclick = () => {

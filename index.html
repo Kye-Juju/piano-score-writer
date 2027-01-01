@@ -32,6 +32,8 @@ header button{padding:0 11px;flex:none}
 #sheet{flex:1;overflow:auto;padding:14px 10px 24px;-webkit-overflow-scrolling:touch}
 #paper{background:#fff;color:#111;max-width:1100px;margin:auto;box-shadow:0 5px 0 #0003;min-height:200px;cursor:pointer;user-select:none;-webkit-user-select:none}
 #paper svg{display:block}
+#vers{max-width:1100px;margin:0 auto 10px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}#vtabs{display:flex;gap:6px}#vnote{margin:0;font-size:14px;flex:1 1 240px}
+#scan{max-width:1100px;margin:auto;display:grid;gap:12px}#scan img{width:100%;height:auto;display:block;background:#fff}
 #paper p{color:#111;padding:40px 20px;margin:0;text-align:center}
 #msg{position:fixed;left:50%;top:66px;transform:translateX(-50%);background:#fff;color:#1a1416;padding:10px 16px;border-radius:8px;box-shadow:0 3px 14px #0006;max-width:92vw;z-index:5}
 </style>
@@ -45,7 +47,7 @@ header button{padding:0 11px;flex:none}
  <button id="rew" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
  <button id="play" class="go">Play</button>
 </header>
-<main id="sheet"><div id="paper"><p id="wait">Setting out the staves…</p></div></main>
+<main id="sheet"><div id="vers" hidden><div id="vtabs" role="tablist" aria-label="Versions of this hymn"></div><p id="vnote"></p></div><div id="scan" hidden></div><div id="paper"><p id="wait">Setting out the staves…</p></div></main>
 <div id="msg" role="status" hidden></div>
 
 <style>
@@ -165,7 +167,7 @@ dialog p{margin:6px 0}#cs h2{margin:0;font-size:22px}.verse{margin-top:18px;brea
 @media print{html,body{height:auto;overflow:visible;background:#fff}body>*:not(#chsheet){display:none!important}#chsheet{position:static;width:auto;max-height:none;overflow:visible}.bar{display:none}}
 </style>
 <dialog id="hymns" aria-label="Hymns"><div class="bar"><h2>Sacred Songs and Solos</h2><button class="x">Close</button></div>
- <p>102 hymns from Sankey’s book, numbered as in the 1,200 edition. Some use a different tune or wording from that book.</p>
+ <p>All 1,200 pieces, numbered as in the book.</p>
  <input id="hq" type="search" placeholder="Search by number, title or first line" aria-label="Search hymns" autocomplete="off"><label class="ck"><input type="checkbox" id="fam"> Familiar songs only</label><div id="hlist">Loading…</div></dialog>
 <dialog id="chsheet" aria-label="Chord sheet"><div class="bar"><h2>Chord sheet</h2><button id="cscopy">Copy</button><button id="csprint" class="web">Print</button><button class="x">Close</button></div><div id="cs"></div></dialog>
 
