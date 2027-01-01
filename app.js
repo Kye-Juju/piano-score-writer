@@ -1,7 +1,7 @@
 {
 const M = Music, $ = i => document.getElementById(i), VF = window.Vex && Vex.Flow;
 const KN = {'-7':'Cb','-6':'Gb','-5':'Db','-4':'Ab','-3':'Eb','-2':'Bb','-1':'F',0:'C',1:'G',2:'D',3:'A',4:'E',5:'B',6:'F#',7:'C#'};
-const TIMES = ['4/4','3/4','2/4','2/2','6/8','9/8','12/8','3/2','6/4','4/2'];
+const TIMES = ['4/4','3/4','2/4','2/2','6/8','9/8','12/8','3/2','6/4','4/2','3/8'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const web = !window.claude && !/claude/.test(location.hostname);   // true on the public site, false inside Claude
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -405,7 +405,7 @@ function sync(fromTap) {
   for (const b of $('durs').children) b.setAttribute('aria-pressed', b.dataset.d ? +b.dataset.d === ui.d : b.id !== 'rest' && !!ui[b.id]); $('pen').setAttribute('aria-pressed', !!ui.pen); $('dyn').value = S.dyn.find(x => x.t === sel.a)?.v || '';
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   set('title', S.title); set('by', S.by); set('tempo', S.tempo); $('key').value = S.key.f + (S.key.minor ? 'm' : ''); $('time').value = S.time.join('/');
-  for (const k of ['pat', 'clen', 'inv', 'zoom']) $(k).value = ui[k]; for (const k of ['roman', 'metro', 'loop']) $(k).checked = ui[k];
+  for (const k of ['pat', 'clen', 'inv', 'zoom']) $(k).value = ui[k]; for (const k of ['roman', 'metro', 'loop', 'fam']) $(k).checked = ui[k];
   const mk2 = S.key.minor ? 'm' : ''; if ($('tkey').dataset.m !== mk2 || !$('tkey').value) { $('tkey').innerHTML = keyOpts(S.key.minor); $('tkey').dataset.m = mk2; $('tkey').value = S.key.f + mk2; }
   if (fromTap && ui.tab === 'trans') { $('scope').value = 'sec'; secFromSel(); }
   if (ui.tab === 'chords') preview();
@@ -440,7 +440,7 @@ let book = null;
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
 function listHymns() {
   const q = plain($('hq').value).trim(), box = $('hlist'); box.textContent = '';
-  const hit = book.filter(h => /^\d+$/.test(q) ? String(h.n).startsWith(q) : plain(h.title + ' ' + h.first).includes(q));
+  const hit = book.filter(h => (!ui.fam || h.fam) && (/^\d+$/.test(q) ? String(h.n).startsWith(q) : plain(h.title + ' ' + h.first).includes(q)));
   for (const h of hit) {
     const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), f = document.createElement('small'); n.textContent = h.n; t.textContent = h.title; f.textContent = h.first + '…';
     t.append(f); b.append(n, t); b.onclick = () => { const s = fix({...M.hymn(h), v: 2, id: uid()}); if (!s) return say('That hymn could not be opened.'); stop(); undo.push(JSON.stringify(S)); redo = []; S = s; S.len = M.bars(S); sel = {st: 0, a: 0, b: 0, both: false}; store(); draw(); $('sheet').scrollTop = 0; $('hymns').close(); say(`Opened no. ${h.n}. Undo brings back what you had.`); };
@@ -454,6 +454,7 @@ $('bookbtn').onclick = async () => {
   listHymns();
 };
 $('hq').oninput = () => book && listHymns();
+$('fam').onchange = e => { ui.fam = e.target.checked; store(); book && listHymns(); };
 const keyName = () => `${M.pretty(M.name(M.tonic(S.key)))} ${S.key.minor ? 'minor' : 'major'}`;
 $('wordsbtn').onclick = () => {
   const box = $('cs'); box.textContent = ''; const put = (tag, txt, par, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; par.append(e); return e; };

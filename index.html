@@ -28,7 +28,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--deep);flex:none}
 header{background:var(--lac);display:flex;gap:6px;align-items:center;padding:6px max(10px,env(safe-area-inset-right,0px))}
 header h1{font-size:17px;font-weight:700;margin:0 auto 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header svg,.row svg{display:block;height:24px;width:22px;margin:auto;fill:currentColor}
-header button{padding:0 11px}
+header button{padding:0 11px;flex:none}
 #sheet{flex:1;overflow:auto;padding:14px 10px 24px;-webkit-overflow-scrolling:touch}
 #paper{background:#fff;color:#111;max-width:1100px;margin:auto;box-shadow:0 5px 0 #0003;min-height:200px;cursor:pointer;user-select:none;-webkit-user-select:none}
 #paper svg{display:block}
@@ -60,7 +60,7 @@ header button{padding:0 11px}
 .row svg.n{height:28px;width:18px}
 .f{display:grid;gap:3px;flex:1 1 96px;font-size:14px;color:var(--dim)}.f>*{font-size:16px;color:#fff}
 .ck{display:flex;gap:8px;align-items:center;min-height:44px}
-.say{font-size:15px;color:var(--dim);margin:0;min-height:21px}.say b{color:#fff}
+.say{font-size:15px;color:var(--dim);margin:0;min-height:21px}.say b,.say a{color:#fff}
 .pane h2{font-size:15px;margin:6px 0 0}
 #keys{position:relative;height:112px;display:flex;touch-action:none;user-select:none;-webkit-user-select:none}
 #keys button{min-height:0;padding:0 0 5px;border-radius:0 0 5px 5px;touch-action:none}
@@ -131,7 +131,7 @@ header button{padding:0 11px}
   <div id="lib" style="display:grid;gap:5px"></div>
   <div class="row" id="outs"><button id="pdf">PDF to print</button><button id="mxl" class="web">MusicXML</button><button id="mid" class="web">MIDI</button><button id="xml">MusicXML and MIDI (zip)</button><button id="json">Backup file</button></div>
   <label class="f">Open a backup file<input id="open" type="file" accept=".json,application/json" style="padding-top:8px"></label>
-  <p class="say">Piano recordings: Salamander Grand Piano by Alexander Holm, CC BY 3.0, shortened. Hymn settings: Open Hymnal Project, public domain, arranged here for two hands.</p>
+  <p class="say">Piano recordings: Salamander Grand Piano by Alexander Holm, CC BY 3.0, shortened. Hymn settings, arranged here for two hands: <a href="https://openhymnal.org">Open Hymnal Project</a>, <a href="http://purl.org/echoesofgrace/">Echoes of Grace</a>, <a href="http://www.hymntime.com/tch/">The Cyber Hymnal</a> and <a href="https://www.hymnsite.com">HymnSite.com</a>.</p>
  </div>
 </section>
 
@@ -151,8 +151,8 @@ dialog p{margin:6px 0}#cs h2{margin:0;font-size:22px}.verse{margin-top:18px;brea
 @media print{html,body{height:auto;overflow:visible;background:#fff}body>*:not(#chsheet){display:none!important}#chsheet{position:static;width:auto;max-height:none;overflow:visible}.bar{display:none}}
 </style>
 <dialog id="hymns" aria-label="Hymns"><div class="bar"><h2>Sacred Songs and Solos</h2><button class="x">Close</button></div>
- <p>68 hymns from Sankey’s book, numbered as in the 1,200 edition. Some use a different tune or wording from that book.</p>
- <input id="hq" type="search" placeholder="Search by number, title or first line" aria-label="Search hymns" autocomplete="off"><div id="hlist">Loading…</div></dialog>
+ <p>102 hymns from Sankey’s book, numbered as in the 1,200 edition. Some use a different tune or wording from that book.</p>
+ <input id="hq" type="search" placeholder="Search by number, title or first line" aria-label="Search hymns" autocomplete="off"><label class="ck"><input type="checkbox" id="fam"> Familiar songs only</label><div id="hlist">Loading…</div></dialog>
 <dialog id="chsheet" aria-label="Chord sheet"><div class="bar"><h2>Chord sheet</h2><button id="cscopy">Copy</button><button id="csprint" class="web">Print</button><button class="x">Close</button></div><div id="cs"></div></dialog>
 
 <script src="vexflow.js"></script>
