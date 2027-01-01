@@ -295,9 +295,10 @@ $('tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button role="tab" i
 $('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { ui.tab = k; lower(false); tab(); store(); if (k === 'trans') secFromSel(); } };
 // The bottom bar lowers to just its tabs: tap or drag the handle, or pick a tab to raise it.
 function lower(v) { ui.low = v; $('dock').classList.toggle('low', v); $('grip').setAttribute('aria-expanded', !v); $('grip').setAttribute('aria-label', v ? 'Raise the bottom bar' : 'Lower the bottom bar'); if (!v && ui.tab === 'notes') keys(); store(); }
+const side = matchMedia('(orientation:landscape) and (max-height:820px) and (min-width:640px)'), at1 = e => side.matches ? e.clientX : e.clientY;
 let gripY = null;
-$('grip').addEventListener('pointerdown', e => { gripY = e.clientY; $('grip').setPointerCapture(e.pointerId); });
-$('grip').addEventListener('pointerup', e => { if (gripY === null) return; const d = e.clientY - gripY; gripY = null; lower(Math.abs(d) < 12 ? !ui.low : d > 0); });
+$('grip').addEventListener('pointerdown', e => { gripY = at1(e); $('grip').setPointerCapture(e.pointerId); });
+$('grip').addEventListener('pointerup', e => { if (gripY === null) return; const d = at1(e) - gripY; gripY = null; lower(Math.abs(d) < 12 ? !ui.low : d > 0); });
 $('grip').addEventListener('pointercancel', () => { gripY = null; });
 $('grip').addEventListener('click', e => { if (e.detail === 0) lower(!ui.low); });
 const tab = () => { for (const k in TABS) { $('p-' + k).hidden = k !== ui.tab; $('t-' + k).setAttribute('aria-selected', k === ui.tab); } if (ui.tab === 'notes') keys(); if (ui.tab === 'chords') preview(); };
@@ -398,6 +399,11 @@ $('bins').onclick = () => { const t = Math.floor(sel.a / bar()) * bar(); edit(()
 $('bdel').onclick = () => { if (S.len < 2) return say('A score needs at least one bar.'); const t = Math.floor(sel.a / bar()) * bar(); edit(() => { M.carve(S, 0, t, t + bar()); M.carve(S, 1, t, t + bar()); S.chords = S.chords.filter(c => c.t < t || c.t >= t + bar()); S.dyn = S.dyn.filter(c => c.t < t || c.t >= t + bar()); S.words = S.words.map(v => v.filter(w => w[0] < t || w[0] >= t + bar())); shiftBars(t + bar(), -bar()); S.len--; }); go(Math.min(t, end() - bar())); };
 $('dyn').onchange = e => { const v = e.target.value, t = sel.a; edit(() => { S.dyn = S.dyn.filter(x => x.t !== t); if (v) { S.dyn.push({t, v}); S.dyn.sort((a, b) => a.t - b.t); } }); };
 $('metro').onchange = e => { ui.metro = e.target.checked; store(); }; $('loop').onchange = e => { const p = player; ui.loop = e.target.checked; store(); if (p) stop(); };
+const SIZES = [...$('zoom').options].map(o => o.value);
+const size = k => { const i = SIZES.indexOf(ui.zoom) + k; if (i < 0 || i >= SIZES.length) return; const t = geo && geo.bars.find(b => b.s.y1 * geo.z > $('sheet').scrollTop); ui.zoom = SIZES[i]; store(); draw(); if (t && $('sheet').scrollTop > 0) $('sheet').scrollTop = geo.bars[t.i].s.y0 * geo.z; };
+$('zin').onclick = () => size(1); $('zout').onclick = () => size(-1);
+$('full').hidden = !web || !document.fullscreenEnabled || matchMedia('(display-mode:standalone)').matches;
+$('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say('Full screen is not available here.'));
 $('zoom').onchange = e => { ui.zoom = e.target.value; store(); draw(); };
 
 function sync(fromTap) {
@@ -406,6 +412,7 @@ function sync(fromTap) {
   for (const b of $('durs').children) b.setAttribute('aria-pressed', b.dataset.d ? +b.dataset.d === ui.d : b.id !== 'rest' && !!ui[b.id]); $('pen').setAttribute('aria-pressed', !!ui.pen); $('dyn').value = S.dyn.find(x => x.t === sel.a)?.v || '';
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   set('title', S.title); set('by', S.by); set('tempo', S.tempo); $('key').value = S.key.f + (S.key.minor ? 'm' : ''); $('time').value = S.time.join('/');
+  $('zout').disabled = ui.zoom === SIZES[0]; $('zin').disabled = ui.zoom === SIZES[SIZES.length - 1];
   for (const k of ['pat', 'clen', 'inv', 'zoom']) $(k).value = ui[k]; for (const k of ['roman', 'metro', 'loop', 'fam']) $(k).checked = ui[k];
   const mk2 = S.key.minor ? 'm' : ''; if ($('tkey').dataset.m !== mk2 || !$('tkey').value) { $('tkey').innerHTML = keyOpts(S.key.minor); $('tkey').dataset.m = mk2; $('tkey').value = S.key.f + mk2; }
   if (fromTap && ui.tab === 'trans') { $('scope').value = 'sec'; secFromSel(); }
