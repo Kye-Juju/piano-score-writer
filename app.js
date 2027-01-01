@@ -291,7 +291,14 @@ $('rew').onclick = () => { const p = player; go(0); $('sheet').scrollTop = 0; if
 // ---------- controls ----------
 const TABS = {notes: 'Notes', chords: 'Chords', trans: 'Transpose', score: 'Score', file: 'File'};
 $('tabs').innerHTML = Object.entries(TABS).map(([k, v]) => `<button role="tab" id="t-${k}" data-k="${k}">${v}</button>`).join('');
-$('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { ui.tab = k; tab(); store(); if (k === 'trans') secFromSel(); } };
+$('tabs').onclick = e => { const k = e.target.dataset.k; if (k) { ui.tab = k; lower(false); tab(); store(); if (k === 'trans') secFromSel(); } };
+// The bottom bar lowers to just its tabs: tap or drag the handle, or pick a tab to raise it.
+function lower(v) { ui.low = v; $('dock').classList.toggle('low', v); $('grip').setAttribute('aria-expanded', !v); $('grip').setAttribute('aria-label', v ? 'Raise the bottom bar' : 'Lower the bottom bar'); if (!v && ui.tab === 'notes') keys(); store(); }
+let gripY = null;
+$('grip').addEventListener('pointerdown', e => { gripY = e.clientY; $('grip').setPointerCapture(e.pointerId); });
+$('grip').addEventListener('pointerup', e => { if (gripY === null) return; const d = e.clientY - gripY; gripY = null; lower(Math.abs(d) < 12 ? !ui.low : d > 0); });
+$('grip').addEventListener('pointercancel', () => { gripY = null; });
+$('grip').addEventListener('click', e => { if (e.detail === 0) lower(!ui.low); });
 const tab = () => { for (const k in TABS) { $('p-' + k).hidden = k !== ui.tab; $('t-' + k).setAttribute('aria-selected', k === ui.tab); } if (ui.tab === 'notes') keys(); if (ui.tab === 'chords') preview(); };
 const NOTE = {96: '<ellipse cx="9" cy="22" rx="6" ry="4" fill="none" stroke="currentColor" stroke-width="2.5"/>', 48: '<ellipse cx="7" cy="23" rx="4.500" ry="3.200" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M11 3h1.700v20H11z"/>', 24: '<ellipse cx="7" cy="23" rx="5.500" ry="4"/><path d="M11 3h1.700v20H11z"/>'};
 NOTE[12] = NOTE[24] + '<path d="M12.500 3c0 4 5 5 4 11-1-4-4-4-4-4z"/>'; NOTE[6] = NOTE[12] + '<path d="M12.500 9c0 4 5 5 4 11-1-4-4-4-4-4z"/>';
@@ -552,7 +559,7 @@ if (web) {
 function start(d) {
   let o = d && d.S ? d : null; if (!o) try { o = JSON.parse(localStorage.getItem('score-draft')); } catch {}
   if (o?.ui) { Object.assign(ui, o.ui, {pen: false, stack: false}); if (o.S?.v !== 2) ui.d *= 3; } if (![96, 48, 24, 12, 6].includes(ui.d)) ui.d = 24; S = fix(o?.S) || sample(); S.len = M.bars(S);
-  tab(); showSec(); secFromSel(); draw();
+  lower(!!ui.low); tab(); showSec(); secFromSel(); draw();
   const rz = new ResizeObserver(() => { if (Math.abs($('paper').clientWidth - shownW) > 1) { draw(); if (ui.tab === 'notes') keys(); } }); rz.observe($('paper'));
   if (web) { fromHash(); addEventListener('hashchange', fromHash); }
 }
